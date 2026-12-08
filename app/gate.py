@@ -34,7 +34,10 @@ EXPERIMENT = "lec08-gate"
 
 # 回答の中の出典「第N回・PDF p.N」。N（回）を取り出す
 CITATION = re.compile(r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*p\.?\s*\d+")
-CHECK_NAMES = {"citation": "出典", "searched": "検索", "no_search_error": "検索エラーなし", "expected_lecture": "根拠の回"}
+# 出典の「第N回・PDF p.N」から、回とページの並びを取り出す（p.51, p.52 や p.18, 19, 20 も拾う）
+CITED_PAGES = re.compile(r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*p\.?\s*(\d+(?:\s*[,、]\s*(?:p\.?\s*)?\d+)*)")
+CHECK_NAMES = {"citation": "出典", "searched": "検索", "no_search_error": "検索エラーなし", "expected_lecture": "根拠の回",
+               "citation_pages": "出典のページ"}
 
 # 答えを決めるもの（モデル・指示・参照データ・行動・物差し）と、run に記録する項目の対応
 CATEGORIES = {
@@ -157,12 +160,20 @@ def check_answer(answer: str, called: list[str], search_errors: list[str], expec
     retrieved は、検索で取得したページの (回, ページ) の集まり。例: {(2, 51), (2, 52)}
     """
     cited = {int(n) for n in CITATION.findall(answer)}
-    # TODO(第8回 宿題・実装): 回答に書いたページが retrieved に含まれるかを確かめるルールを足そう
+    # 第8回 宿題・実装: 回答に書いたページが retrieved に含まれるかを確かめる
+    # 出典から (回, ページ) の組を取り出す
+    cited_pages = set()
+    for m in CITED_PAGES.finditer(answer):
+        lecture_no = int(m.group(1))
+        for page in re.findall(r"\d+", m.group(2)):
+            cited_pages.add((lecture_no, int(page)))
     return {
         "citation": bool(cited),
         "searched": "search_materials" in called,
         "no_search_error": not search_errors,
         "expected_lecture": expect_lecture in cited,
+        # 出典に書いたページが、すべて検索で取得したページに含まれていれば合格
+        "citation_pages": bool(cited_pages) and cited_pages <= retrieved,
     }
 
 
